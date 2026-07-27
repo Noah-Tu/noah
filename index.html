@@ -48,6 +48,12 @@
             box-shadow: 0 4px 6px rgba(0,0,0,0.1);
             margin-bottom: 20px;
         }
+        .section-title {
+            margin-top: 0;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #eee;
+            font-size: 1.2em;
+        }
         #summaryCard {
             background-color: #f0f8ff; 
             border-left: 5px solid #3498db;
@@ -177,6 +183,7 @@
         .cal-btn:hover { background-color: #2980b9; }
         .edit-btn:hover { background-color: #e67e22; }
         .delete-btn:hover { background-color: #95a5a6; }
+        .empty-msg { text-align: center; color: #95a5a6; padding: 20px !important; }
         
         @media (max-width: 600px) {
             table, thead, tbody, th, td, tr {
@@ -220,6 +227,13 @@
             .action-group {
                 justify-content: flex-end;
             }
+            .empty-msg::before {
+                display: none; /* 隱藏手機版空訊息的標籤 */
+            }
+            .empty-msg {
+                padding: 20px 0 !important;
+                text-align: center;
+            }
         }
     </style>
 </head>
@@ -229,6 +243,7 @@
     
     <div id="syncMsg">☁️ 正在與雲端同步資料...</div>
 
+    <!-- 表單區塊 -->
     <div class="card">
         <form id="billForm">
             <div class="form-group">
@@ -276,13 +291,16 @@
         </form>
     </div>
 
+    <!-- 統計區塊 -->
     <div class="card" id="summaryCard" style="display: none;">
-        <h3 style="margin-top: 0; color: #2c3e50; font-size: 1.2em;">📊 應繳統計 (尚未繳納)</h3>
+        <h3 class="section-title" style="color: #2c3e50;">📊 應繳統計 (尚未繳納)</h3>
         <div id="summaryContent"></div>
         <div id="methodSummaryContent" style="display: none;"></div>
     </div>
 
+    <!-- 未繳納帳單區塊 -->
     <div class="card">
+        <h3 class="section-title" style="color: #e74c3c;">🔴 未繳納帳單</h3>
         <table>
             <thead>
                 <tr>
@@ -294,7 +312,25 @@
                     <th>操作</th>
                 </tr>
             </thead>
-            <tbody id="billList"></tbody>
+            <tbody id="unpaidBillList"></tbody>
+        </table>
+    </div>
+
+    <!-- 已繳清記錄區塊 -->
+    <div class="card">
+        <h3 class="section-title" style="color: #27ae60;">🟢 已繳清記錄</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>帳單標題</th>
+                    <th>金額</th>
+                    <th>截止時間</th>
+                    <th>繳費方式</th>
+                    <th>狀態</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="paidBillList"></tbody>
         </table>
     </div>
 
@@ -307,7 +343,8 @@
         let editingId = null; 
 
         const billForm = document.getElementById('billForm');
-        const billList = document.getElementById('billList');
+        const unpaidBillList = document.getElementById('unpaidBillList');
+        const paidBillList = document.getElementById('paidBillList');
         const summaryCard = document.getElementById('summaryCard');
         const summaryContent = document.getElementById('summaryContent');
         const methodSummaryContent = document.getElementById('methodSummaryContent');
@@ -397,7 +434,6 @@
             document.getElementById('title').value = bill.title;
             document.getElementById('amount').value = bill.amount;
             document.getElementById('dueDate').value = bill.dueDate;
-            // 如果舊帳單沒有提醒時間，預設帶入前一天
             document.getElementById('reminder').value = bill.reminder || '-P1D'; 
             document.getElementById('method').value = bill.method;
 
@@ -415,16 +451,14 @@
             cancelEditBtn.style.display = 'none';
         }
 
-        // 下載/開啟 ICS 行事曆檔案 (加入 UID 防止重複建立)
+        // 下載/開啟 ICS 行事曆檔案
         function addToCalendar(id) {
             const bill = bills.find(b => b.id === id);
             if (!bill) return;
 
             const dateStr = bill.dueDate.replace(/-/g, '');
-            // 抓取帳單設定的提醒時間，舊帳單若無設定則預設前一天
             const reminderTrigger = bill.reminder || '-P1D'; 
             
-            // 加入當下時間戳記與專屬 UID (讓 iOS 知道這是同一筆事件，以便覆蓋更新)
             const now = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
             const uid = `bill-${bill.id}@noah.tracker`;
             
@@ -463,8 +497,46 @@
             return new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 }).format(amount);
         }
 
+        // 產生單列帳單 HTML 的共用函數
+        function createBillRow(bill) {
+            const tr = document.createElement('tr');
+            const statusClass = bill.isPaid ? 'paid' : 'unpaid';
+            const statusText = bill.isPaid ? '已繳清' : '未繳納';
+            const formattedAmount = formatCurrency(bill.amount);
+
+            const methodOptions = availableMethods.map(method => {
+                const selected = method === bill.method ? 'selected' : '';
+                return `<option value="${method}" ${selected}>${method}</option>`;
+            }).join('');
+
+            tr.innerHTML = `
+                <td data-label="帳單標題">${bill.title}</td>
+                <td data-label="金額" style="color: ${bill.isPaid ? '#7f8c8d' : '#e74c3c'}; font-weight: bold;">${formattedAmount}</td>
+                <td data-label="截止時間">${bill.dueDate}</td>
+                <td data-label="繳費方式">
+                    <select class="method-select" onchange="updateMethod(${bill.id}, this.value)">
+                        ${methodOptions}
+                    </select>
+                </td>
+                <td data-label="狀態">
+                    <button class="status-btn ${statusClass}" onclick="toggleStatus(${bill.id})">
+                        ${statusText}
+                    </button>
+                </td>
+                <td data-label="操作">
+                    <div class="action-group">
+                        <button type="button" class="action-btn cal-btn" onclick="addToCalendar(${bill.id})" title="加入行事曆">🗓️ 日曆</button>
+                        <button type="button" class="action-btn edit-btn" onclick="editBill(${bill.id})">✏️ 編輯</button>
+                        <button type="button" class="action-btn delete-btn" onclick="deleteBill(${bill.id})">🗑️</button>
+                    </div>
+                </td>
+            `;
+            return tr;
+        }
+
         function renderBills() {
-            billList.innerHTML = '';
+            unpaidBillList.innerHTML = '';
+            paidBillList.innerHTML = '';
             summaryContent.innerHTML = '';
             methodSummaryContent.innerHTML = '';
             
@@ -474,50 +546,34 @@
             const methodTotals = {}; 
 
             bills.forEach(bill => {
-                const tr = document.createElement('tr');
-                const statusClass = bill.isPaid ? 'paid' : 'unpaid';
-                const statusText = bill.isPaid ? '已繳清' : '未繳納';
-                const formattedAmount = formatCurrency(bill.amount);
+                const tr = createBillRow(bill);
 
-                const methodOptions = availableMethods.map(method => {
-                    const selected = method === bill.method ? 'selected' : '';
-                    return `<option value="${method}" ${selected}>${method}</option>`;
-                }).join('');
+                if (bill.isPaid) {
+                    // 加入已繳清區塊
+                    paidBillList.appendChild(tr);
+                } else {
+                    // 加入未繳納區塊
+                    unpaidBillList.appendChild(tr);
+                    
+                    // 統計計算 (僅計算未繳)
+                    if (bill.dueDate) {
+                        const yearMonth = bill.dueDate.substring(0, 7); 
+                        if (!monthlyTotals[yearMonth]) monthlyTotals[yearMonth] = 0;
+                        monthlyTotals[yearMonth] += Number(bill.amount);
 
-                tr.innerHTML = `
-                    <td data-label="帳單標題">${bill.title}</td>
-                    <td data-label="金額" style="color: ${bill.isPaid ? '#7f8c8d' : '#e74c3c'}; font-weight: bold;">${formattedAmount}</td>
-                    <td data-label="截止時間">${bill.dueDate}</td>
-                    <td data-label="繳費方式">
-                        <select class="method-select" onchange="updateMethod(${bill.id}, this.value)">
-                            ${methodOptions}
-                        </select>
-                    </td>
-                    <td data-label="狀態">
-                        <button class="status-btn ${statusClass}" onclick="toggleStatus(${bill.id})">
-                            ${statusText}
-                        </button>
-                    </td>
-                    <td data-label="操作">
-                        <div class="action-group">
-                            <button type="button" class="action-btn cal-btn" onclick="addToCalendar(${bill.id})" title="加入行事曆">🗓️ 日曆</button>
-                            <button type="button" class="action-btn edit-btn" onclick="editBill(${bill.id})">✏️ 編輯</button>
-                            <button type="button" class="action-btn delete-btn" onclick="deleteBill(${bill.id})">🗑️</button>
-                        </div>
-                    </td>
-                `;
-                billList.appendChild(tr);
-
-                // 計算統計 (僅計算未繳)
-                if (!bill.isPaid && bill.dueDate) {
-                    const yearMonth = bill.dueDate.substring(0, 7); 
-                    if (!monthlyTotals[yearMonth]) monthlyTotals[yearMonth] = 0;
-                    monthlyTotals[yearMonth] += Number(bill.amount);
-
-                    if (!methodTotals[bill.method]) methodTotals[bill.method] = 0;
-                    methodTotals[bill.method] += Number(bill.amount);
+                        if (!methodTotals[bill.method]) methodTotals[bill.method] = 0;
+                        methodTotals[bill.method] += Number(bill.amount);
+                    }
                 }
             });
+
+            // 如果沒有資料，顯示提示文字
+            if (unpaidBillList.children.length === 0) {
+                unpaidBillList.innerHTML = '<tr><td colspan="6" class="empty-msg">目前沒有未繳納的帳單 🎉</td></tr>';
+            }
+            if (paidBillList.children.length === 0) {
+                paidBillList.innerHTML = '<tr><td colspan="6" class="empty-msg">目前沒有已繳清的記錄</td></tr>';
+            }
 
             // 渲染每月總計
             const activeMonths = Object.keys(monthlyTotals).sort(); 
