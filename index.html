@@ -102,6 +102,16 @@
             border-radius: 4px;
             font-size: 1em;
         }
+        .method-tip {
+            background-color: #fef9e7;
+            border-left: 4px solid #f39c12;
+            padding: 10px 12px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            color: #7d6608;
+            margin-bottom: 15px;
+            line-height: 1.5;
+        }
         .btn-group {
             display: flex;
             gap: 10px;
@@ -228,7 +238,7 @@
                 justify-content: flex-end;
             }
             .empty-msg::before {
-                display: none; /* 隱藏手機版空訊息的標籤 */
+                display: none;
             }
             .empty-msg {
                 padding: 20px 0 !important;
@@ -272,11 +282,13 @@
                 </div>
                 <div class="form-control">
                     <label for="method">預計/實際繳費方式</label>
-                    <select id="method">
+                    <select id="method" onchange="updateMethodTip()">
                         <option value="信用卡">信用卡</option>
                         <option value="Line Pay">Line Pay</option>
                         <option value="全支付">全支付</option>
+                        <option value="全盈Pay">全盈Pay</option>
                         <option value="悠遊付">悠遊付</option>
+                        <option value="iPass Money">iPass Money</option>
                         <option value="icash">icash</option>
                         <option value="悠遊卡">悠遊卡</option>
                         <option value="銀行轉帳">銀行轉帳</option>
@@ -284,6 +296,10 @@
                     </select>
                 </div>
             </div>
+
+            <!-- 繳費優惠動態提示 -->
+            <div id="methodTip" class="method-tip"></div>
+
             <div class="btn-group">
                 <button type="submit" id="submitBtn" style="flex: 2;">新增帳單</button>
                 <button type="button" id="cancelEditBtn" class="btn-cancel" onclick="cancelEdit()" style="display: none; flex: 1;">取消編輯</button>
@@ -338,7 +354,26 @@
         // 你的 Google Apps Script 網址
         const API_URL = 'https://script.google.com/macros/s/AKfycbyPht0aPv3z-D9wPyJ_ldSCaUhNklQc6ZUeEy6ePPKTRqjl20XN6kpDQ00ywqzLfat-/exec';
         
-        const availableMethods = ['信用卡', 'Line Pay', '全支付', '悠遊付', 'icash', '悠遊卡', '銀行轉帳', '現金/超商'];
+        const availableMethods = [
+            '信用卡', 'Line Pay', '全支付', '全盈Pay', 
+            '悠遊付', 'iPass Money', 'icash', '悠遊卡', 
+            '銀行轉帳', '現金/超商'
+        ];
+
+        // 各繳費方式優惠小抄
+        const methodTips = {
+            '信用卡': '💡 信用卡：一般代扣多排除回饋，建議綁定支援公用事業／電信代扣的卡片（如聯邦 Green 卡）。',
+            'Line Pay': '💡 Line Pay：適合支援 LINE Pay 的線上帳單，建議搭配高回饋行動支付卡（如玉山 Unicard）。',
+            '全支付': '💡 全支付：App 內繳費連結銀行帳戶免手續費，可留意當月指定銀行帳戶滿額贈點活動。',
+            '全盈Pay': '💡 全盈Pay：全家代收主力！搭配玉山 Unicard 於全家結帳賺點，並留意每月全盈+PAY 繳費滿額活動。',
+            '悠遊付': '💡 悠遊付：支援雙北規費、水電、瓦斯與稅費，建議搭配週五會員日或每月生活繳費回饋券。',
+            'iPass Money': '💡 iPass Money：生活繳費項目最齊全，連結銀行帳戶扣款，常有指定帳單累積贈一卡通綠點／儲值金。',
+            'icash': '💡 icash：7-11 代收主力！可搭配中信 uniopen 卡 icash 2.0 自動加值繳費（注意單次 500 元上限）或 icash Pay 活動。',
+            '悠遊卡': '💡 悠遊卡：超商臨櫃感應繳費，可搭配有自動加值回饋的聯名卡，或月初搶 JCB 10% 自動加值登錄。',
+            '銀行轉帳': '💡 銀行轉帳：適合大額帳單或無回饋項目，善用網銀每月跨行轉帳免手續費次數。',
+            '現金/超商': '💡 現金/超商：無額外卡片回饋，適合超商條碼即期應急繳費或搭配超商會員集點。'
+        };
+
         let bills = [];
         let editingId = null; 
 
@@ -351,9 +386,18 @@
         const syncMsg = document.getElementById('syncMsg');
         const submitBtn = document.getElementById('submitBtn');
         const cancelEditBtn = document.getElementById('cancelEditBtn');
+        const methodSelect = document.getElementById('method');
+        const methodTip = document.getElementById('methodTip');
+
+        // 更新繳費優惠提示文字
+        function updateMethodTip() {
+            const selected = methodSelect.value;
+            methodTip.innerText = methodTips[selected] || '';
+        }
 
         // 網頁載入時，從 Google 雲端抓取資料
         window.onload = async function() {
+            updateMethodTip();
             syncMsg.style.display = 'block';
             syncMsg.innerText = '☁️ 正在從雲端讀取資料...';
             
@@ -399,7 +443,6 @@
             const methodVal = document.getElementById('method').value;
 
             if (editingId) {
-                // 更新現有帳單
                 bills = bills.map(bill => {
                     if (bill.id === editingId) {
                         return { ...bill, title: titleVal, amount: amountVal, dueDate: dueDateVal, reminder: reminderVal, method: methodVal };
@@ -408,7 +451,6 @@
                 });
                 cancelEdit(); 
             } else {
-                // 建立新帳單
                 const newBill = {
                     id: Date.now(),
                     title: titleVal,
@@ -420,6 +462,7 @@
                 };
                 bills.push(newBill);
                 billForm.reset();
+                updateMethodTip();
             }
             
             renderBills();       
@@ -436,6 +479,7 @@
             document.getElementById('dueDate').value = bill.dueDate;
             document.getElementById('reminder').value = bill.reminder || '-P1D'; 
             document.getElementById('method').value = bill.method;
+            updateMethodTip();
 
             editingId = id;
             submitBtn.innerText = '💾 儲存修改';
@@ -447,6 +491,7 @@
         function cancelEdit() {
             editingId = null;
             billForm.reset();
+            updateMethodTip();
             submitBtn.innerText = '新增帳單';
             cancelEditBtn.style.display = 'none';
         }
@@ -482,6 +527,7 @@
 
         function updateMethod(id, newMethod) {
             bills = bills.map(bill => bill.id === id ? { ...bill, method: newMethod } : bill);
+            renderBills(); // 立即更新分類統計金額
             saveDataToCloud(); 
         }
 
@@ -549,13 +595,10 @@
                 const tr = createBillRow(bill);
 
                 if (bill.isPaid) {
-                    // 加入已繳清區塊
                     paidBillList.appendChild(tr);
                 } else {
-                    // 加入未繳納區塊
                     unpaidBillList.appendChild(tr);
                     
-                    // 統計計算 (僅計算未繳)
                     if (bill.dueDate) {
                         const yearMonth = bill.dueDate.substring(0, 7); 
                         if (!monthlyTotals[yearMonth]) monthlyTotals[yearMonth] = 0;
@@ -567,7 +610,6 @@
                 }
             });
 
-            // 如果沒有資料，顯示提示文字
             if (unpaidBillList.children.length === 0) {
                 unpaidBillList.innerHTML = '<tr><td colspan="6" class="empty-msg">目前沒有未繳納的帳單 🎉</td></tr>';
             }
