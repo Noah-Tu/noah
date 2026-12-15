@@ -92,7 +92,7 @@ async function loadCloud(){
   }catch(e){/* 雲端無資料時維持匯入畫面 */}
 }
 async function uploadCloud(){
-  const stamp=DATA.updatedAt||'';
+  if(!DATA.updatedAt)DATA.updatedAt=new Date().toISOString();save();const stamp=DATA.updatedAt;
   try{
     // 用隱藏表單 POST，避免 fetch 轉址時遺失內容
     await new Promise(resolve=>{
