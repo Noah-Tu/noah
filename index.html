@@ -373,6 +373,15 @@
     <script>
         // 你的 Google Apps Script 網址
         const API_URL = 'https://script.google.com/macros/s/AKfycbyPht0aPv3z-D9wPyJ_ldSCaUhNklQc6ZUeEy6ePPKTRqjl20XN6kpDQ00ywqzLfat-/exec';
+        // 密鑰只存在使用者瀏覽器，不寫入原始碼
+        function apiUrlWithToken() {
+            let token = localStorage.getItem('billApiToken');
+            if (!token) {
+                token = prompt('請輸入帳單密鑰（與 Apps Script 設定的 ACCESS_TOKEN 相同）') || '';
+                if (token) localStorage.setItem('billApiToken', token);
+            }
+            return API_URL + '?token=' + encodeURIComponent(token);
+        }
         
         const availableMethods = [
             '信用卡', 'Line Pay', '全支付', '全盈Pay', 
@@ -425,14 +434,19 @@
             syncMsg.innerText = '☁️ 正在從雲端讀取資料...';
             
             try {
-                const response = await fetch(API_URL);
+                const response = await fetch(apiUrlWithToken());
                 const data = await response.json();
+                if (data && data.error === 'unauthorized') {
+                    localStorage.removeItem('billApiToken');
+                    syncMsg.innerText = '🔒 密鑰錯誤或未設定，請重新整理頁面並輸入正確密鑰。';
+                    return;
+                }
                 bills = Array.isArray(data) ? data : [];
                 renderBills();
             } catch (error) {
                 console.error('讀取失敗:', error);
             } finally {
-                syncMsg.style.display = 'none';
+                if (!syncMsg.innerText.startsWith('🔒')) syncMsg.style.display = 'none';
             }
         };
 
@@ -442,7 +456,7 @@
             syncMsg.innerText = '☁️ 正在將變更儲存至雲端...';
             
             try {
-                await fetch(API_URL, {
+                await fetch(apiUrlWithToken(), {
                     method: 'POST',
                     mode: 'no-cors',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
