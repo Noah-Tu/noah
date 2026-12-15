@@ -194,6 +194,20 @@
         .edit-btn:hover { background-color: #e67e22; }
         .delete-btn:hover { background-color: #95a5a6; }
         .empty-msg { text-align: center; color: #95a5a6; padding: 20px !important; }
+        .month-header td {
+            background-color: #ecf0f1;
+            cursor: pointer;
+            font-weight: bold;
+            color: var(--primary-color);
+            user-select: none;
+        }
+        .month-header:hover td { background-color: #dfe6e9; }
+        .month-header .month-meta {
+            float: right;
+            font-weight: normal;
+            color: #555;
+            font-size: 0.9em;
+        }
         
         @media (max-width: 600px) {
             table, thead, tbody, th, td, tr {
@@ -244,6 +258,12 @@
                 padding: 20px 0 !important;
                 text-align: center;
             }
+            .month-header { margin-bottom: 10px; }
+            .month-header td {
+                padding: 12px 15px;
+                text-align: left;
+            }
+            .month-header td::before { display: none; }
         }
     </style>
 </head>
@@ -375,7 +395,10 @@
         };
 
         let bills = [];
-        let editingId = null; 
+        let editingId = null;
+        // 分月折疊狀態：只記錄使用者手動切換過的月份，其餘依預設規則
+        // 未繳：當月與逾期月份展開，未來月份收合；已繳：只展開當月
+        const expandedMonths = { unpaid: {}, paid: {} };
 
         const billForm = document.getElementById('billForm');
         const unpaidBillList = document.getElementById('unpaidBillList');
@@ -449,7 +472,9 @@
                     }
                     return bill;
                 });
-                cancelEdit(); 
+                const editedBill = bills.find(bill => bill.id === editingId);
+                if (editedBill) expandMonth(editedBill.isPaid ? 'paid' : 'unpaid', billYearMonth(editedBill));
+                cancelEdit();
             } else {
                 const newBill = {
                     id: Date.now(),
@@ -461,6 +486,7 @@
                     isPaid: false
                 };
                 bills.push(newBill);
+                expandMonth('unpaid', billYearMonth(newBill));
                 billForm.reset();
                 updateMethodTip();
             }
@@ -520,7 +546,9 @@
         }
 
         function toggleStatus(id) {
+            const target = bills.find(bill => bill.id === id);
             bills = bills.map(bill => bill.id === id ? { ...bill, isPaid: !bill.isPaid } : bill);
+            if (target) expandMonth(target.isPaid ? 'unpaid' : 'paid', billYearMonth(target));
             renderBills();
             saveDataToCloud();
         }
@@ -580,59 +608,116 @@
             return tr;
         }
 
+        function currentYearMonth() {
+            const now = new Date();
+            return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+        }
+
+        function billYearMonth(bill) {
+            return bill.dueDate ? bill.dueDate.substring(0, 7) : 'unknown';
+        }
+
+        function monthLabel(yearMonth) {
+            if (yearMonth === 'unknown') return '未設定日期';
+            const [year, month] = yearMonth.split('-');
+            return `${year}年${parseInt(month, 10)}月`;
+        }
+
+        function isMonthExpanded(section, yearMonth) {
+            if (yearMonth === 'unknown') return true;
+            const override = expandedMonths[section][yearMonth];
+            if (override !== undefined) return override;
+            const current = currentYearMonth();
+            return section === 'paid' ? yearMonth === current : yearMonth <= current;
+        }
+
+        function toggleMonth(section, yearMonth) {
+            expandedMonths[section][yearMonth] = !isMonthExpanded(section, yearMonth);
+            renderBills();
+        }
+
+        function expandMonth(section, yearMonth) {
+            expandedMonths[section][yearMonth] = true;
+        }
+
+        // 依月份分組渲染，月份標題可點擊折疊/展開
+        function renderGroupedBills(listEl, sectionBills, section, emptyMsg) {
+            if (sectionBills.length === 0) {
+                listEl.innerHTML = `<tr><td colspan="6" class="empty-msg">${emptyMsg}</td></tr>`;
+                return;
+            }
+
+            const groups = {};
+            const monthOrder = [];
+            sectionBills.forEach(bill => {
+                const yearMonth = billYearMonth(bill);
+                if (!groups[yearMonth]) {
+                    groups[yearMonth] = [];
+                    monthOrder.push(yearMonth);
+                }
+                groups[yearMonth].push(bill);
+            });
+            // 已繳清紀錄最新月份排最前面；未繳維持時間順序（逾期在前）
+            if (section === 'paid') monthOrder.reverse();
+
+            monthOrder.forEach(yearMonth => {
+                const group = groups[yearMonth];
+                const total = group.reduce((sum, bill) => sum + Number(bill.amount || 0), 0);
+                const expanded = isMonthExpanded(section, yearMonth);
+
+                const header = document.createElement('tr');
+                header.className = 'month-header';
+                header.innerHTML = `<td colspan="6" onclick="toggleMonth('${section}', '${yearMonth}')">${expanded ? '▼' : '▶'} ${monthLabel(yearMonth)}<span class="month-meta">${group.length} 筆・${formatCurrency(total)}</span></td>`;
+                listEl.appendChild(header);
+
+                if (expanded) {
+                    group.forEach(bill => listEl.appendChild(createBillRow(bill)));
+                }
+            });
+        }
+
         function renderBills() {
             unpaidBillList.innerHTML = '';
             paidBillList.innerHTML = '';
             summaryContent.innerHTML = '';
             methodSummaryContent.innerHTML = '';
-            
+
             bills.sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate));
-            
+
+            const unpaidBills = bills.filter(bill => !bill.isPaid);
+            const paidBills = bills.filter(bill => bill.isPaid);
+
             const monthlyTotals = {};
-            const methodTotals = {}; 
+            const methodTotals = {};
 
-            bills.forEach(bill => {
-                const tr = createBillRow(bill);
+            unpaidBills.forEach(bill => {
+                if (bill.dueDate) {
+                    const yearMonth = bill.dueDate.substring(0, 7);
+                    if (!monthlyTotals[yearMonth]) monthlyTotals[yearMonth] = 0;
+                    monthlyTotals[yearMonth] += Number(bill.amount);
 
-                if (bill.isPaid) {
-                    paidBillList.appendChild(tr);
-                } else {
-                    unpaidBillList.appendChild(tr);
-                    
-                    if (bill.dueDate) {
-                        const yearMonth = bill.dueDate.substring(0, 7); 
-                        if (!monthlyTotals[yearMonth]) monthlyTotals[yearMonth] = 0;
-                        monthlyTotals[yearMonth] += Number(bill.amount);
-
-                        if (!methodTotals[bill.method]) methodTotals[bill.method] = 0;
-                        methodTotals[bill.method] += Number(bill.amount);
-                    }
+                    if (!methodTotals[bill.method]) methodTotals[bill.method] = 0;
+                    methodTotals[bill.method] += Number(bill.amount);
                 }
             });
 
-            if (unpaidBillList.children.length === 0) {
-                unpaidBillList.innerHTML = '<tr><td colspan="6" class="empty-msg">目前沒有未繳納的帳單 🎉</td></tr>';
-            }
-            if (paidBillList.children.length === 0) {
-                paidBillList.innerHTML = '<tr><td colspan="6" class="empty-msg">目前沒有已繳清的記錄</td></tr>';
-            }
+            renderGroupedBills(unpaidBillList, unpaidBills, 'unpaid', '目前沒有未繳納的帳單 🎉');
+            renderGroupedBills(paidBillList, paidBills, 'paid', '目前沒有已繳清的記錄');
 
             // 渲染每月總計
-            const activeMonths = Object.keys(monthlyTotals).sort(); 
+            const activeMonths = Object.keys(monthlyTotals).sort();
             if (activeMonths.length > 0) {
-                summaryCard.style.display = 'block'; 
+                summaryCard.style.display = 'block';
                 activeMonths.forEach(yearMonth => {
-                    const [year, month] = yearMonth.split('-');
-                    const displayMonth = `${year}年${parseInt(month, 10)}月`; 
                     const totalAmount = formatCurrency(monthlyTotals[yearMonth]);
 
                     const div = document.createElement('div');
                     div.className = 'summary-item';
-                    div.innerHTML = `<span>📅 ${displayMonth}：</span> <span class="summary-amount">${totalAmount}</span>`;
+                    div.innerHTML = `<span>📅 ${monthLabel(yearMonth)}：</span> <span class="summary-amount">${totalAmount}</span>`;
                     summaryContent.appendChild(div);
                 });
             } else {
-                summaryCard.style.display = 'none'; 
+                summaryCard.style.display = 'none';
             }
 
             // 渲染各繳費方式統計
@@ -640,7 +725,7 @@
             if (activeMethods.length > 0) {
                 methodSummaryContent.style.display = 'block';
                 methodSummaryContent.innerHTML = '<h4 class="method-summary-title">💳 未繳分類 (依繳費方式)</h4>';
-                
+
                 activeMethods.sort((a, b) => methodTotals[b] - methodTotals[a]).forEach(method => {
                     const totalAmount = formatCurrency(methodTotals[method]);
                     const div = document.createElement('div');
