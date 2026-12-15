@@ -64,7 +64,7 @@
     <section class="card"><h2 style="margin-top:0">每月趨勢</h2><p class="sub">依帳單月份加總（受銀行篩選影響）；自選區間時依消費月份加總。點月份可切換到該月。</p><div id="trend"></div></section>
     <section class="card"><h2 style="margin-top:0">類別統計 <span id="saveStatus" class="small" style="font-weight:400"></span></h2><p class="sub">點類別可展開商店明細，每筆可用下拉選單改分類，改完自動儲存；佔比以正支出類別合計為分母，回饋折抵另外顯示。</p><div id="cats"></div></section>
     <section class="card"><h2 style="margin-top:0">未繳分期</h2><p class="sub">依明細中的期數標記（如 07/12）推算剩餘期數與金額；每期金額以最近一期為準，實際可能微幅不同。</p><div id="installments"></div></section>
-    <section class="card pending" id="pendingCard"><h2 style="margin-top:0">⚠️ 待確認</h2><div id="pending"></div></section>
+    <section class="card pending" id="pendingCard"><h2 style="margin-top:0">⚠️ 待確認 <button id="confirmSave" class="primary" type="button">確認存檔</button> <span id="confirmStatus" class="small" style="font-weight:400"></span></h2><div id="pending"></div></section>
     <section class="card"><h2 style="margin-top:0">帳單金額核對</h2><div class="check" id="checks"></div></section>
   </section>
 </main>
@@ -266,7 +266,7 @@ function render(){
   document.querySelectorAll('.cat-select').forEach(sel=>sel.onchange=()=>{
     const st=DATA.statements.find(s=>s.bank===sel.dataset.bank&&s.statementMonth===sel.dataset.month);
     if(!st)return;
-    st.transactions[+sel.dataset.ti].category=sel.value;DATA.updatedAt=new Date().toISOString();
+    st.transactions[+sel.dataset.ti].category=sel.value;DATA.updatedAt=new Date().toISOString();const cb=$('confirmSave');if(cb)cb.textContent='確認存檔（有未存修改）';
     save();
     render();
     const statusEl=$('saveStatus');
@@ -294,6 +294,16 @@ document.querySelectorAll('#app .card h2').forEach(hd=>{
     hd.querySelector('.fold-arrow').textContent=card.classList.contains('folded')?'▸':'▾';
   };
 });
+$('confirmSave').onclick=async e=>{
+  e.stopPropagation();
+  const btn=$('confirmSave'),cs=$('confirmStatus');
+  btn.disabled=true;btn.textContent='存檔中…';if(cs)cs.textContent='';
+  save();
+  const ok=typeof uploadCloud==='function'?await uploadCloud():true;
+  btn.disabled=false;
+  btn.textContent=ok?'確認存檔':'確認存檔（再試一次）';
+  if(cs)cs.textContent=(ok?'✓ 已儲存並驗證 ':'⚠️ 未確認存檔 ')+new Date().toLocaleTimeString('zh-TW');
+};
 loadSaved();loadCloud();
 </script>
 </body>
