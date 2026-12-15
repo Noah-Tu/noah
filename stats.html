@@ -20,7 +20,7 @@
   .bar{height:8px;background:var(--line);border-radius:99px;margin:9px 0 2px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
   .neg{color:var(--good)}.warn{color:var(--warn)}.details{display:none;margin-top:10px}.details.open{display:block}
   table{width:100%;border-collapse:collapse;font-size:14px}td{padding:7px 4px;border-top:1px solid var(--line);vertical-align:top}td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .merchant{font-weight:600}.small{color:var(--muted);font-size:12px;margin-top:2px}.pending{background:var(--warnbg)}
+  .merchant{font-weight:600}.cat-select{padding:4px 6px;font-size:13px;margin-left:8px}.small{color:var(--muted);font-size:12px;margin-top:2px}.pending{background:var(--warnbg)}
   .pie-wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:center}.legend{font-size:14px;line-height:2}
   .dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
   .trend{display:flex;align-items:flex-end;gap:8px;min-height:170px;padding-top:8px;overflow-x:auto}
@@ -62,7 +62,7 @@
     <section class="card"><div class="stats" id="summary"></div></section>
     <section class="card"><h2 style="margin-top:0">類別圓餅圖</h2><div id="pie"></div></section>
     <section class="card"><h2 style="margin-top:0">每月趨勢</h2><p class="sub">依帳單月份加總（受銀行篩選影響）；自選區間時依消費月份加總。點月份可切換到該月。</p><div id="trend"></div></section>
-    <section class="card"><h2 style="margin-top:0">類別統計</h2><p class="sub">點類別可展開商店明細；佔比以正支出類別合計為分母，回饋折抵另外顯示。</p><div id="cats"></div></section>
+    <section class="card"><h2 style="margin-top:0">類別統計</h2><p class="sub">點類別可展開商店明細，每筆可用下拉選單改分類，改完自動儲存；佔比以正支出類別合計為分母，回饋折抵另外顯示。</p><div id="cats"></div></section>
     <section class="card"><h2 style="margin-top:0">未繳分期</h2><p class="sub">依明細中的期數標記（如 07/12）推算剩餘期數與金額；每期金額以最近一期為準，實際可能微幅不同。</p><div id="installments"></div></section>
     <section class="card pending" id="pendingCard"><h2 style="margin-top:0">⚠️ 待確認</h2><div id="pending"></div></section>
     <section class="card"><h2 style="margin-top:0">帳單金額核對</h2><div class="check" id="checks"></div></section>
@@ -148,7 +148,7 @@ function selected(){
   return bankStmts().filter(s=>mode!=='month'||!m||s.statementMonth===m);
 }
 function selectedRows(stmts){
-  let rows=stmts.flatMap(s=>s.transactions.map(t=>({s,t})));
+  let rows=stmts.flatMap(s=>s.transactions.map((t,ti)=>({s,t,ti})));
   if($('mode').value==='custom'){
     const f=$('from').value,to=$('to').value;
     rows=rows.filter(r=>(!f||r.t.date>=f)&&(!to||r.t.date<=to));
@@ -190,7 +190,7 @@ function renderTrend(){
 }
 function txTable(rows){
   if(!rows.length)return '<p class="sub">無明細</p>';
-  return '<table>'+rows.map(r=>`<tr><td><div class="merchant">${esc(r.t.merchant)}</div><div class="small">${esc(r.t.date)}｜${esc(r.s.bank)} ${esc(r.s.statementMonth)}${r.t.note?'｜'+esc(r.t.note):''}</div></td><td class="${r.t.amount<0?'neg':''}">${fmt(r.t.amount)}</td></tr>`).join('')+'</table>';
+  return '<table>'+rows.map(r=>`<tr><td><div class="merchant">${esc(r.t.merchant)}<select class="cat-select" data-bank="${esc(r.s.bank)}" data-month="${esc(r.s.statementMonth)}" data-ti="${r.ti}">${ORDER.map(c=>`<option ${c===(r.t.category||'待確認')?'selected':''}>${c}</option>`).join('')}</select></div><div class="small">${esc(r.t.date)}｜${esc(r.s.bank)} ${esc(r.s.statementMonth)}${r.t.note?'｜'+esc(r.t.note):''}</div></td><td class="${r.t.amount<0?'neg':''}">${fmt(r.t.amount)}</td></tr>`).join('')+'</table>';
 }
 function renderInstallments(){
   const series=new Map();
@@ -240,6 +240,14 @@ function render(){
     return `<div class="cat"><div class="cat-head" data-i="${i}"><div><div class="cat-name">${esc(c.name)} ▸</div><div class="cat-meta">${c.rs.length} 筆｜佔比 ${pct}</div></div><div class="cat-amt ${c.amt<0?'neg':''}">${fmt(c.amt)}</div></div><div class="bar"><i style="width:${Math.abs(c.amt)/maxAbs*100}%"></i></div><div class="details" id="cat-${i}">${txTable(sorted)}</div></div>`;
   }).join('')||'<p class="sub">此篩選條件下沒有資料</p>';
   document.querySelectorAll('.cat-head').forEach(h=>h.onclick=()=>$('cat-'+h.dataset.i).classList.toggle('open'));
+  document.querySelectorAll('.cat-select').forEach(sel=>sel.onchange=()=>{
+    const st=DATA.statements.find(s=>s.bank===sel.dataset.bank&&s.statementMonth===sel.dataset.month);
+    if(!st)return;
+    st.transactions[+sel.dataset.ti].category=sel.value;
+    save();
+    if(typeof uploadCloud==='function')uploadCloud();
+    render();
+  });
 
   $('pendingCard').style.display=pending.length?'':'none';
   $('pending').innerHTML=txTable([...pending].sort((a,b)=>b.t.amount-a.t.amount));
