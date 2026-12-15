@@ -94,23 +94,35 @@ async function loadCloud(){
 async function uploadCloud(){
   const stamp=DATA.updatedAt||'';
   try{
-    await fetch(API_URL+'?type=transactions&token='+encodeURIComponent(apiToken()),{
-      method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify(DATA)});
-    // 回讀驗證：確認雲端已是這次的版本
-    for(let i=0;i<3;i++){
-      await new Promise(r=>setTimeout(r,1200));
+    // 用隱藏表單 POST，避免 fetch 轉址時遺失內容
+    await new Promise(resolve=>{
+      let iframe=document.getElementById('uploadFrame');
+      if(!iframe){iframe=document.createElement('iframe');iframe.id='uploadFrame';iframe.name='uploadFrame';iframe.style.display='none';document.body.appendChild(iframe)}
+      const form=document.createElement('form');
+      form.method='POST';form.target='uploadFrame';
+      form.action=API_URL+'?type=transactions&token='+encodeURIComponent(apiToken());
+      const input=document.createElement('textarea');
+      input.name='payload';input.value=JSON.stringify(DATA);
+      form.appendChild(input);form.style.display='none';
+      document.body.appendChild(form);
+      iframe.onload=()=>{form.remove();resolve()};
+      form.submit();
+      setTimeout(()=>{form.remove();resolve()},8000);
+    });
+    for(let i=0;i<4;i++){
+      await new Promise(r=>setTimeout(r,1500));
       const r=await fetch(API_URL+'?type=transactions&token='+encodeURIComponent(apiToken())+'&t='+Date.now());
       const d=await r.json();
       if(d&&d.updatedAt===stamp){
         $('dropText').textContent='已上傳雲端並驗證完成（'+DATA.statements.length+' 期）。';
         return true;
       }
+      if(i===3)$('dropText').textContent='⚠️ 雲端版本 '+(d&&d.updatedAt?d.updatedAt:'無')+'，本機版本 '+stamp+'，不一致。';
     }
-    $('dropText').textContent='⚠️ 上傳後回讀不到新版本，可能未存成功，請再改一次或重新匯入。';
     return false;
   }catch(e){$('dropText').textContent='⚠️ 上傳雲端失敗：'+e.message;return false}
 }
+
 const fmt=n=>(n<0?'-$':'$')+Math.abs(Math.round(n)).toLocaleString('zh-TW');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let DATA=null;const openCats=new Set();
