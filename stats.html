@@ -82,7 +82,7 @@ async function loadCloud(){
     const d=await r.json();
     if(d&&d.error==='unauthorized'){localStorage.removeItem('billApiToken');$('dropText').textContent='🔒 密鑰錯誤，請重新整理頁面再輸入。';return}
     if(d&&Array.isArray(d.statements)&&d.statements.length){
-      if(DATA&&DATA.updatedAt&&(!d.updatedAt||DATA.updatedAt>d.updatedAt)){
+      if(DATA&&DATA.updatedAt&&(!d.updatedAt||DATA.updatedAt>=d.updatedAt)){
         $('dropText').textContent='本機有較新的分類修改，保留本機版並重新上傳中…';
         uploadCloud();return;
       }
@@ -274,7 +274,9 @@ function render(){
     .sort((a,b)=>(ORDER.indexOf(a.name)-ORDER.indexOf(b.name))||b.amt-a.amt);
   const positive=catRows.filter(c=>c.amt>0).reduce((a,c)=>a+c.amt,0)||1;
   const maxAbs=Math.max(1,...catRows.map(c=>Math.abs(c.amt)));
-  renderPie(catRows,positive);renderTrend();renderInstallments();
+  try{renderPie(catRows,positive)}catch(e){console.error(e)}
+  try{renderTrend()}catch(e){console.error(e)}
+  try{renderInstallments()}catch(e){console.error(e)}
   $('cats').innerHTML=catRows.map((c,i)=>{
     const pct=c.amt>=0?(c.amt/positive*100).toFixed(1)+'%':'折抵 '+(Math.abs(c.amt)/positive*100).toFixed(1)+'%';
     const sorted=[...c.rs].sort((a,b)=>b.t.amount-a.t.amount);
@@ -291,7 +293,7 @@ function render(){
     if(!st)return;
     st.transactions[+sel.dataset.ti].category=sel.value;DATA.updatedAt=new Date().toISOString();const cb=$('confirmSave');if(cb)cb.textContent='確認存檔（有未存修改）';
     save();
-    render();
+    try{render()}catch(e){console.error(e)}
     const statusEl=$('saveStatus');
     if(typeof uploadCloud==='function'){
       if(statusEl)statusEl.textContent='儲存中…';
