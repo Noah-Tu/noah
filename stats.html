@@ -62,7 +62,7 @@
     <section class="card"><div class="stats" id="summary"></div></section>
     <section class="card"><h2 style="margin-top:0">類別圓餅圖</h2><div id="pie"></div></section>
     <section class="card"><h2 style="margin-top:0">每月趨勢</h2><p class="sub">依帳單月份加總（受銀行篩選影響）；自選區間時依消費月份加總。點月份可切換到該月。</p><div id="trend"></div></section>
-    <section class="card"><h2 style="margin-top:0">類別統計</h2><p class="sub">點類別可展開商店明細，每筆可用下拉選單改分類，改完自動儲存；佔比以正支出類別合計為分母，回饋折抵另外顯示。</p><div id="cats"></div></section>
+    <section class="card"><h2 style="margin-top:0">類別統計 <span id="saveStatus" class="small" style="font-weight:400"></span></h2><p class="sub">點類別可展開商店明細，每筆可用下拉選單改分類，改完自動儲存；佔比以正支出類別合計為分母，回饋折抵另外顯示。</p><div id="cats"></div></section>
     <section class="card"><h2 style="margin-top:0">未繳分期</h2><p class="sub">依明細中的期數標記（如 07/12）推算剩餘期數與金額；每期金額以最近一期為準，實際可能微幅不同。</p><div id="installments"></div></section>
     <section class="card pending" id="pendingCard"><h2 style="margin-top:0">⚠️ 待確認</h2><div id="pending"></div></section>
     <section class="card"><h2 style="margin-top:0">帳單金額核對</h2><div class="check" id="checks"></div></section>
@@ -247,8 +247,12 @@ function render(){
     if(!st)return;
     st.transactions[+sel.dataset.ti].category=sel.value;
     save();
-    if(typeof uploadCloud==='function')uploadCloud();
     render();
+    const st=$('saveStatus');
+    if(typeof uploadCloud==='function'){
+      if(st)st.textContent='儲存中…';
+      uploadCloud().then(()=>{const s2=$('saveStatus');if(s2)s2.textContent='✓ 已儲存 '+new Date().toLocaleTimeString('zh-TW')});
+    }else if(st)st.textContent='✓ 已儲存 '+new Date().toLocaleTimeString('zh-TW');
   });
 
   $('pendingCard').style.display=pending.length?'':'none';
