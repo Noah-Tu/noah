@@ -91,38 +91,49 @@ async function loadCloud(){
     }
   }catch(e){/* 雲端無資料時維持匯入畫面 */}
 }
+function postForm(params,payload){
+  return new Promise(resolve=>{
+    let iframe=document.getElementById('uploadFrame');
+    if(!iframe){iframe=document.createElement('iframe');iframe.id='uploadFrame';iframe.name='uploadFrame';iframe.style.display='none';document.body.appendChild(iframe)}
+    const form=document.createElement('form');
+    form.method='POST';form.target='uploadFrame';
+    form.action=API_URL+'?'+params+'&token='+encodeURIComponent(apiToken());
+    const input=document.createElement('textarea');
+    input.name='payload';input.value=payload;
+    form.appendChild(input);form.style.display='none';
+    document.body.appendChild(form);
+    let done=false;
+    iframe.onload=()=>{if(!done){done=true;form.remove();resolve()}};
+    form.submit();
+    setTimeout(()=>{if(!done){done=true;form.remove();resolve()}},10000);
+  });
+}
 async function uploadCloud(){
-  if(!DATA.updatedAt)DATA.updatedAt=new Date().toISOString();save();const stamp=DATA.updatedAt;
+  if(!DATA.updatedAt)DATA.updatedAt=new Date().toISOString();
+  save();
+  const stamp=DATA.updatedAt;
+  const text=JSON.stringify(DATA);
+  const SIZE=30000,chunks=[];
+  for(let i=0;i<text.length;i+=SIZE)chunks.push(text.substring(i,i+SIZE));
   try{
-    // 用隱藏表單 POST，避免 fetch 轉址時遺失內容
-    await new Promise(resolve=>{
-      let iframe=document.getElementById('uploadFrame');
-      if(!iframe){iframe=document.createElement('iframe');iframe.id='uploadFrame';iframe.name='uploadFrame';iframe.style.display='none';document.body.appendChild(iframe)}
-      const form=document.createElement('form');
-      form.method='POST';form.target='uploadFrame';
-      form.action=API_URL+'?type=transactions&token='+encodeURIComponent(apiToken());
-      const input=document.createElement('textarea');
-      input.name='payload';input.value=JSON.stringify(DATA);
-      form.appendChild(input);form.style.display='none';
-      document.body.appendChild(form);
-      iframe.onload=()=>{form.remove();resolve()};
-      form.submit();
-      setTimeout(()=>{form.remove();resolve()},8000);
-    });
+    for(let i=0;i<chunks.length;i++){
+      $('dropText').textContent='上傳中… '+(i+1)+'/'+chunks.length+' 段';
+      await postForm('type=txchunk&i='+i,chunks[i]);
+    }
+    await postForm('type=txcommit&n='+chunks.length,'');
     for(let i=0;i<4;i++){
       await new Promise(r=>setTimeout(r,1500));
       const r=await fetch(API_URL+'?type=transactions&token='+encodeURIComponent(apiToken())+'&t='+Date.now());
       const txt=await r.text();let d=null;try{d=JSON.parse(txt)}catch(e){}
-      if(d&&d.updatedAt===stamp){
+      if(d&&d.updatedAt===stamp&&Array.isArray(d.statements)){
         $('dropText').textContent='已上傳雲端並驗證完成（'+DATA.statements.length+' 期）。';
         return true;
       }
-      if(i===3)$('dropText').textContent='⚠️ 雲端版本 '+(d&&d.updatedAt?d.updatedAt:'無')+'，本機版本 '+stamp+'，不一致。';
+      if(i===3)$('dropText').textContent='⚠️ 雲端版本 '+(d&&d.updatedAt?d.updatedAt:'無/損壞')+'，本機版本 '+stamp+'，不一致。';
     }
     return false;
   }catch(e){$('dropText').textContent='⚠️ 上傳雲端失敗：'+e.message;return false}
 }
-
 const fmt=n=>(n<0?'-$':'$')+Math.abs(Math.round(n)).toLocaleString('zh-TW');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let DATA=null;const openCats=new Set();
