@@ -9,7 +9,7 @@
   @media(prefers-color-scheme:dark){:root{--bg:#101418;--card:#1a2027;--text:#edf2f7;--muted:#a7b0bc;--line:#2c3540;--accent:#60a5fa;--warn:#fdb022;--warnbg:#2a2110;--good:#32d583}}
   *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI","Microsoft JhengHei",sans-serif}
   main{max-width:880px;margin:0 auto;padding:20px 16px 48px}h1{font-size:24px;margin:4px 0 6px}.sub{color:var(--muted);margin:0 0 18px;line-height:1.55}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 2px 10px rgba(0,0,0,.05)}.card h2{font-size:18px;letter-spacing:.02em}svg .slice{transition:transform .18s ease,opacity .18s ease;transform-origin:100px 100px;cursor:pointer}svg .slice:hover{transform:scale(1.045);opacity:.92}.legend div{padding:1px 6px;border-radius:8px}.legend div:hover{background:var(--line)}.tbar{transition:height .5s ease}.tcol:hover .tbar{filter:brightness(1.15)}.bar i{transition:width .5s ease}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 2px 10px rgba(0,0,0,.05)}.card h2{font-size:18px;letter-spacing:.02em;cursor:pointer;user-select:none}.card.folded>*:not(h2){display:none}svg .slice{transition:transform .18s ease,opacity .18s ease;transform-origin:100px 100px;cursor:pointer}svg .slice:hover{transform:scale(1.045);opacity:.92}.legend div{padding:1px 6px;border-radius:8px}.legend div:hover{background:var(--line)}.tbar{transition:height .5s ease}.tcol:hover .tbar{filter:brightness(1.15)}.bar i{transition:width .5s ease}
   .drop{border:1.5px dashed var(--muted);text-align:center;padding:26px 16px}.drop.over{border-color:var(--accent)}
   button,select,input{font:inherit;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--card);color:var(--text)}
   button.primary{background:var(--accent);border-color:var(--accent);color:#fff;cursor:pointer}button{cursor:pointer}
@@ -97,7 +97,7 @@ async function uploadCloud(){
 }
 const fmt=n=>(n<0?'-$':'$')+Math.abs(Math.round(n)).toLocaleString('zh-TW');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let DATA=null;
+let DATA=null;const openCats=new Set();
 const ORDER=['衣','食','住','行','育','樂','醫療保險','金融費用','待確認','回饋折抵'];
 const COLORS={'衣':'#f59e0b','食':'#ef4444','住':'#3b82f6','行':'#10b981','育':'#8b5cf6','樂':'#ec4899','醫療保險':'#06b6d4','金融費用':'#78716c','待確認':'#a3a3a3','回饋折抵':'#22c55e'};
 
@@ -239,9 +239,14 @@ function render(){
   $('cats').innerHTML=catRows.map((c,i)=>{
     const pct=c.amt>=0?(c.amt/positive*100).toFixed(1)+'%':'折抵 '+(Math.abs(c.amt)/positive*100).toFixed(1)+'%';
     const sorted=[...c.rs].sort((a,b)=>b.t.amount-a.t.amount);
-    return `<div class="cat"><div class="cat-head" data-i="${i}"><div><div class="cat-name">${esc(c.name)} ▸</div><div class="cat-meta">${c.rs.length} 筆｜佔比 ${pct}</div></div><div class="cat-amt ${c.amt<0?'neg':''}">${fmt(c.amt)}</div></div><div class="bar"><i style="width:${Math.min(100,Math.abs(c.amt)/positive*100)}%;background:${COLORS[c.name]||'var(--accent)'}"></i></div><div class="details" id="cat-${i}">${txTable(sorted)}</div></div>`;
+    return `<div class="cat"><div class="cat-head" data-i="${i}"><div><div class="cat-name">${esc(c.name)} <span class="arrow">${openCats.has(c.name)?'▾':'▸'}</span></div><div class="cat-meta">${c.rs.length} 筆｜佔比 ${pct}</div></div><div class="cat-amt ${c.amt<0?'neg':''}">${fmt(c.amt)}</div></div><div class="bar"><i style="width:${Math.min(100,Math.abs(c.amt)/positive*100)}%;background:${COLORS[c.name]||'var(--accent)'}"></i></div><div class="details ${openCats.has(c.name)?'open':''}" id="cat-${i}">${txTable(sorted)}</div></div>`;
   }).join('')||'<p class="sub">此篩選條件下沒有資料</p>';
-  document.querySelectorAll('.cat-head').forEach(h=>h.onclick=()=>$('cat-'+h.dataset.i).classList.toggle('open'));
+  document.querySelectorAll('.cat-head').forEach(hd=>hd.onclick=()=>{
+    const name=catRows[+hd.dataset.i].name;
+    openCats.has(name)?openCats.delete(name):openCats.add(name);
+    $('cat-'+hd.dataset.i).classList.toggle('open');
+    hd.querySelector('.arrow').textContent=openCats.has(name)?'▾':'▸';
+  });
   document.querySelectorAll('.cat-select').forEach(sel=>sel.onchange=()=>{
     const st=DATA.statements.find(s=>s.bank===sel.dataset.bank&&s.statementMonth===sel.dataset.month);
     if(!st)return;
@@ -264,6 +269,15 @@ function render(){
     return `<div>${esc(s.bank)} ${esc(s.statementMonth)}：明細加總 ${fmt(sum)}／應繳 ${fmt(s.totalDue)} <span class="${ok?'ok':'bad'}">${ok?'✓ 一致':'✗ 差額 '+fmt(sum-s.totalDue)}</span></div>`;
   }).join('');
 }
+document.querySelectorAll('#app .card h2').forEach(hd=>{
+  hd.title='點標題折疊/展開';
+  if(!hd.textContent.includes('▾'))hd.insertAdjacentHTML('beforeend',' <span class="fold-arrow">▾</span>');
+  hd.onclick=e=>{
+    if(e.target.closest('select,input,button'))return;
+    const card=hd.closest('.card');card.classList.toggle('folded');
+    hd.querySelector('.fold-arrow').textContent=card.classList.contains('folded')?'▸':'▾';
+  };
+});
 loadSaved();loadCloud();
 </script>
 </body>
