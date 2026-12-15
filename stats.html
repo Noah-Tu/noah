@@ -112,7 +112,7 @@ async function uploadCloud(){
     for(let i=0;i<4;i++){
       await new Promise(r=>setTimeout(r,1500));
       const r=await fetch(API_URL+'?type=transactions&token='+encodeURIComponent(apiToken())+'&t='+Date.now());
-      const d=await r.json();
+      const txt=await r.text();let d=null;try{d=JSON.parse(txt)}catch(e){}
       if(d&&d.updatedAt===stamp){
         $('dropText').textContent='已上傳雲端並驗證完成（'+DATA.statements.length+' 期）。';
         return true;
