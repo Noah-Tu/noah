@@ -82,19 +82,35 @@ async function loadCloud(){
     const d=await r.json();
     if(d&&d.error==='unauthorized'){localStorage.removeItem('billApiToken');$('dropText').textContent='🔒 密鑰錯誤，請重新整理頁面再輸入。';return}
     if(d&&Array.isArray(d.statements)&&d.statements.length){
+      if(DATA&&DATA.updatedAt&&(!d.updatedAt||DATA.updatedAt>d.updatedAt)){
+        $('dropText').textContent='本機有較新的分類修改，保留本機版並重新上傳中…';
+        uploadCloud();return;
+      }
       DATA=validate(d);save();init();
       $('dropText').textContent='已從雲端載入 '+DATA.statements.length+' 期明細，可重新選擇檔案更新。';
     }
   }catch(e){/* 雲端無資料時維持匯入畫面 */}
 }
 async function uploadCloud(){
+  const stamp=DATA.updatedAt||'';
   try{
     await fetch(API_URL+'?type=transactions&token='+encodeURIComponent(apiToken()),{
       method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},
       body:JSON.stringify(DATA)});
-    $('dropText').textContent='已匯入並上傳雲端（'+DATA.statements.length+' 期），之後開啟自動載入。';
-  }catch(e){$('dropText').textContent='已匯入本機，但上傳雲端失敗：'+e.message}
-}
+    // 回讀驗證：確認雲端已是這次的版本
+    for(let i=0;i<3;i++){
+      await new Promise(r=>setTimeout(r,1200));
+      const r=await fetch(API_URL+'?type=transactions&token='+encodeURIComponent(apiToken())+'&t='+Date.now());
+      const d=await r.json();
+      if(d&&d.updatedAt===stamp){
+        $('dropText').textContent='已上傳雲端並驗證完成（'+DATA.statements.length+' 期）。';
+        return true;
+      }
+    }
+    $('dropText').textContent='⚠️ 上傳後回讀不到新版本，可能未存成功，請再改一次或重新匯入。';
+    return false;
+  }catch(e){$('dropText').textContent='⚠️ 上傳雲端失敗：'+e.message;return false}
+}}
 const fmt=n=>(n<0?'-$':'$')+Math.abs(Math.round(n)).toLocaleString('zh-TW');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let DATA=null;const openCats=new Set();
@@ -109,7 +125,7 @@ function validate(d){
   return d;
 }
 async function importFile(file){
-  try{DATA=validate(JSON.parse(await file.text()));save();init();
+  try{DATA=validate(JSON.parse(await file.text()));DATA.updatedAt=new Date().toISOString();save();init();
     uploadCloud();
   }catch(e){alert('匯入失敗：'+e.message)}
 }
@@ -250,13 +266,13 @@ function render(){
   document.querySelectorAll('.cat-select').forEach(sel=>sel.onchange=()=>{
     const st=DATA.statements.find(s=>s.bank===sel.dataset.bank&&s.statementMonth===sel.dataset.month);
     if(!st)return;
-    st.transactions[+sel.dataset.ti].category=sel.value;
+    st.transactions[+sel.dataset.ti].category=sel.value;DATA.updatedAt=new Date().toISOString();
     save();
     render();
     const statusEl=$('saveStatus');
     if(typeof uploadCloud==='function'){
       if(statusEl)statusEl.textContent='儲存中…';
-      uploadCloud().then(()=>{const s2=$('saveStatus');if(s2)s2.textContent='✓ 已儲存 '+new Date().toLocaleTimeString('zh-TW')});
+      uploadCloud().then(ok=>{const s2=$('saveStatus');if(s2)s2.textContent=(ok?'✓ 已儲存並驗證 ':'⚠️ 未確認存檔 ')+new Date().toLocaleTimeString('zh-TW')});
     }else if(statusEl)statusEl.textContent='✓ 已儲存 '+new Date().toLocaleTimeString('zh-TW');
   });
 
