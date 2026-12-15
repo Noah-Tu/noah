@@ -239,7 +239,7 @@ function render(){
   $('cats').innerHTML=catRows.map((c,i)=>{
     const pct=c.amt>=0?(c.amt/positive*100).toFixed(1)+'%':'折抵 '+(Math.abs(c.amt)/positive*100).toFixed(1)+'%';
     const sorted=[...c.rs].sort((a,b)=>b.t.amount-a.t.amount);
-    return `<div class="cat"><div class="cat-head" data-i="${i}"><div><div class="cat-name">${esc(c.name)} ▸</div><div class="cat-meta">${c.rs.length} 筆｜佔比 ${pct}</div></div><div class="cat-amt ${c.amt<0?'neg':''}">${fmt(c.amt)}</div></div><div class="bar"><i style="width:${Math.abs(c.amt)/maxAbs*100}%;background:${COLORS[c.name]||'var(--accent)'}"></i></div><div class="details" id="cat-${i}">${txTable(sorted)}</div></div>`;
+    return `<div class="cat"><div class="cat-head" data-i="${i}"><div><div class="cat-name">${esc(c.name)} ▸</div><div class="cat-meta">${c.rs.length} 筆｜佔比 ${pct}</div></div><div class="cat-amt ${c.amt<0?'neg':''}">${fmt(c.amt)}</div></div><div class="bar"><i style="width:${Math.min(100,Math.abs(c.amt)/positive*100)}%;background:${COLORS[c.name]||'var(--accent)'}"></i></div><div class="details" id="cat-${i}">${txTable(sorted)}</div></div>`;
   }).join('')||'<p class="sub">此篩選條件下沒有資料</p>';
   document.querySelectorAll('.cat-head').forEach(h=>h.onclick=()=>$('cat-'+h.dataset.i).classList.toggle('open'));
   document.querySelectorAll('.cat-select').forEach(sel=>sel.onchange=()=>{
