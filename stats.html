@@ -248,11 +248,11 @@ function render(){
     st.transactions[+sel.dataset.ti].category=sel.value;
     save();
     render();
-    const st=$('saveStatus');
+    const statusEl=$('saveStatus');
     if(typeof uploadCloud==='function'){
-      if(st)st.textContent='儲存中…';
+      if(statusEl)statusEl.textContent='儲存中…';
       uploadCloud().then(()=>{const s2=$('saveStatus');if(s2)s2.textContent='✓ 已儲存 '+new Date().toLocaleTimeString('zh-TW')});
-    }else if(st)st.textContent='✓ 已儲存 '+new Date().toLocaleTimeString('zh-TW');
+    }else if(statusEl)statusEl.textContent='✓ 已儲存 '+new Date().toLocaleTimeString('zh-TW');
   });
 
   $('pendingCard').style.display=pending.length?'':'none';
