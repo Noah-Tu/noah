@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>帳單細項分類統計</title>
+<style>
+  :root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--text:#17202a;--muted:#667085;--line:#e4e7ec;--accent:#2563eb;--warn:#b54708;--warnbg:#fffaeb;--good:#027a48}
+  @media(prefers-color-scheme:dark){:root{--bg:#101418;--card:#1a2027;--text:#edf2f7;--muted:#a7b0bc;--line:#2c3540;--accent:#60a5fa;--warn:#fdb022;--warnbg:#2a2110;--good:#32d583}}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI","Microsoft JhengHei",sans-serif}
+  main{max-width:880px;margin:0 auto;padding:20px 16px 48px}h1{font-size:24px;margin:4px 0 6px}.sub{color:var(--muted);margin:0 0 18px;line-height:1.55}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+  .drop{border:1.5px dashed var(--muted);text-align:center;padding:26px 16px}.drop.over{border-color:var(--accent)}
+  button,select,input{font:inherit;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--card);color:var(--text)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;cursor:pointer}button{cursor:pointer}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row label{color:var(--muted);font-size:14px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.stat{border:1px solid var(--line);border-radius:12px;padding:12px}.stat b{display:block;font-size:22px;margin-top:4px}.stat span{color:var(--muted);font-size:13px}
+  .cat{border-top:1px solid var(--line);padding:13px 2px}.cat:first-child{border-top:0}.cat-head{display:flex;justify-content:space-between;gap:12px;cursor:pointer}
+  .cat-name{font-weight:700;font-size:17px}.cat-meta{color:var(--muted);font-size:13px;margin-top:3px}.cat-amt{font-weight:700;white-space:nowrap}
+  .bar{height:8px;background:var(--line);border-radius:99px;margin:9px 0 2px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+  .neg{color:var(--good)}.warn{color:var(--warn)}.details{display:none;margin-top:10px}.details.open{display:block}
+  table{width:100%;border-collapse:collapse;font-size:14px}td{padding:7px 4px;border-top:1px solid var(--line);vertical-align:top}td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .merchant{font-weight:600}.small{color:var(--muted);font-size:12px;margin-top:2px}.pending{background:var(--warnbg)}
+  .pie-wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:center}.legend{font-size:14px;line-height:2}
+  .dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+  .trend{display:flex;align-items:flex-end;gap:8px;min-height:170px;padding-top:8px;overflow-x:auto}
+  .tcol{flex:1;min-width:56px;text-align:center;cursor:pointer}.tbar{margin:0 auto;width:70%;background:var(--accent);border-radius:6px 6px 0 0;min-height:2px}
+  .tbar.negbar{background:var(--good)}.tamt{font-size:12px;font-weight:700;margin-bottom:4px;white-space:nowrap}.tlab{font-size:12px;color:var(--muted);margin-top:6px;white-space:nowrap}
+  .check{font-size:14px;line-height:1.9}.ok{color:var(--good)}.bad{color:#d92d20;font-weight:700}.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>📊 帳單細項分類統計</h1>
+  <p class="sub">明細資料存在你的試算表，透過密鑰保護的 API 讀取；第一次使用請匯入 transactions.json 上傳，之後開啟自動載入。</p>
+  <p><a href="index.html">← 回帳單管理</a></p>
+
+  <section class="card drop" id="drop">
+    <p id="dropText">把 transactions.json 拖到這裡，或點下面按鈕選擇檔案</p>
+    <div class="row" style="justify-content:center">
+      <button class="primary" id="pick">選擇 transactions.json</button>
+      <button id="clear" class="hidden">清除已匯入資料</button>
+    </div>
+    <input type="file" id="file" accept=".json,application/json" class="hidden">
+  </section>
+
+  <section id="app" class="hidden">
+    <section class="card">
+      <div class="row">
+        <label>時間 <select id="mode">
+          <option value="all">全部時間</option>
+          <option value="month">依帳單月份</option>
+          <option value="custom">自選時間區間</option>
+        </select></label>
+        <label id="monthWrap" class="hidden">帳單月份 <select id="month"></select></label>
+        <label id="fromWrap" class="hidden">起 <input type="date" id="from"></label>
+        <label id="toWrap" class="hidden">迄 <input type="date" id="to"></label>
+        <label>銀行 <select id="bank"></select></label>
+      </div>
+      <p class="sub" style="margin:10px 0 0">自選區間以「消費日期」篩選；月份模式以帳單月份篩選。</p>
+    </section>
+    <section class="card"><div class="stats" id="summary"></div></section>
+    <section class="card"><h2 style="margin-top:0">類別圓餅圖</h2><div id="pie"></div></section>
+    <section class="card"><h2 style="margin-top:0">每月趨勢</h2><p class="sub">依帳單月份加總（受銀行篩選影響）；自選區間時依消費月份加總。點月份可切換到該月。</p><div id="trend"></div></section>
+    <section class="card"><h2 style="margin-top:0">類別統計</h2><p class="sub">點類別可展開商店明細；佔比以正支出類別合計為分母，回饋折抵另外顯示。</p><div id="cats"></div></section>
+    <section class="card"><h2 style="margin-top:0">未繳分期</h2><p class="sub">依明細中的期數標記（如 07/12）推算剩餘期數與金額；每期金額以最近一期為準，實際可能微幅不同。</p><div id="installments"></div></section>
+    <section class="card pending" id="pendingCard"><h2 style="margin-top:0">⚠️ 待確認</h2><div id="pending"></div></section>
+    <section class="card"><h2 style="margin-top:0">帳單金額核對</h2><div class="check" id="checks"></div></section>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const API_URL='https://script.google.com/macros/s/AKfycbyPht0aPv3z-D9wPyJ_ldSCaUhNklQc6ZUeEy6ePPKTRqjl20XN6kpDQ00ywqzLfat-/exec';
+function apiToken(){
+  let t=localStorage.getItem('billApiToken');
+  if(!t){t=prompt('請輸入帳單密鑰')||'';if(t)localStorage.setItem('billApiToken',t)}
+  return t;
+}
+async function loadCloud(){
+  try{
+    const r=await fetch(API_URL+'?type=transactions&token='+encodeURIComponent(apiToken()));
+    const d=await r.json();
+    if(d&&d.error==='unauthorized'){localStorage.removeItem('billApiToken');$('dropText').textContent='🔒 密鑰錯誤，請重新整理頁面再輸入。';return}
+    if(d&&Array.isArray(d.statements)&&d.statements.length){
+      DATA=validate(d);save();init();
+      $('dropText').textContent='已從雲端載入 '+DATA.statements.length+' 期明細，可重新選擇檔案更新。';
+    }
+  }catch(e){/* 雲端無資料時維持匯入畫面 */}
+}
+async function uploadCloud(){
+  try{
+    await fetch(API_URL+'?type=transactions&token='+encodeURIComponent(apiToken()),{
+      method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify(DATA)});
+    $('dropText').textContent='已匯入並上傳雲端（'+DATA.statements.length+' 期），之後開啟自動載入。';
+  }catch(e){$('dropText').textContent='已匯入本機，但上傳雲端失敗：'+e.message}
+}
+const fmt=n=>(n<0?'-$':'$')+Math.abs(Math.round(n)).toLocaleString('zh-TW');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let DATA=null;
+const ORDER=['衣','食','住','行','育','樂','醫療保險','金融費用','待確認','回饋折抵'];
+const COLORS={'衣':'#f59e0b','食':'#ef4444','住':'#3b82f6','行':'#10b981','育':'#8b5cf6','樂':'#ec4899','醫療保險':'#06b6d4','金融費用':'#78716c','待確認':'#a3a3a3','回饋折抵':'#22c55e'};
+
+function save(){try{localStorage.setItem('billStatsDataV1',JSON.stringify(DATA))}catch(e){}}
+function loadSaved(){try{const s=localStorage.getItem('billStatsDataV1');if(s){DATA=JSON.parse(s);init()}}catch(e){}}
+function validate(d){
+  if(!d||!Array.isArray(d.statements))throw new Error('格式不符：找不到 statements 陣列');
+  for(const s of d.statements){if(!Array.isArray(s.transactions))throw new Error('格式不符：某期帳單沒有 transactions')}
+  return d;
+}
+async function importFile(file){
+  try{DATA=validate(JSON.parse(await file.text()));save();init();
+    uploadCloud();
+  }catch(e){alert('匯入失敗：'+e.message)}
+}
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=e=>{if(e.target.files[0])importFile(e.target.files[0])};
+$('clear').onclick=()=>{DATA=null;localStorage.removeItem('billStatsDataV1');$('app').classList.add('hidden');$('clear').classList.add('hidden');$('dropText').textContent='把 transactions.json 拖到這裡，或點下面按鈕選擇檔案'};
+for(const ev of ['dragenter','dragover'])$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('over')});
+for(const ev of ['dragleave','drop'])$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('over')});
+$('drop').addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)importFile(f)});
+
+function init(){
+  $('app').classList.remove('hidden');$('clear').classList.remove('hidden');
+  const months=[...new Set(DATA.statements.map(s=>s.statementMonth))].sort().reverse();
+  const banks=[...new Set(DATA.statements.map(s=>s.bank))].sort();
+  $('month').innerHTML='<option value="">全部月份</option>'+months.map(m=>`<option>${esc(m)}</option>`).join('');
+  $('bank').innerHTML='<option value="">全部銀行</option>'+banks.map(b=>`<option>${esc(b)}</option>`).join('');
+  const dates=DATA.statements.flatMap(s=>s.transactions.map(t=>t.date)).filter(Boolean).sort();
+  if(dates.length){$('from').value=dates[0];$('to').value=dates[dates.length-1]}
+  $('month').onchange=render;$('bank').onchange=render;
+  $('mode').onchange=()=>{syncMode();render()};
+  $('from').onchange=render;$('to').onchange=render;
+  syncMode();render();
+}
+function syncMode(){
+  const mode=$('mode').value;
+  $('monthWrap').classList.toggle('hidden',mode!=='month');
+  $('fromWrap').classList.toggle('hidden',mode!=='custom');
+  $('toWrap').classList.toggle('hidden',mode!=='custom');
+}
+function bankStmts(){
+  const b=$('bank').value;
+  return DATA.statements.filter(s=>!b||s.bank===b);
+}
+function selected(){
+  const mode=$('mode').value,m=$('month').value;
+  return bankStmts().filter(s=>mode!=='month'||!m||s.statementMonth===m);
+}
+function selectedRows(stmts){
+  let rows=stmts.flatMap(s=>s.transactions.map(t=>({s,t})));
+  if($('mode').value==='custom'){
+    const f=$('from').value,to=$('to').value;
+    rows=rows.filter(r=>(!f||r.t.date>=f)&&(!to||r.t.date<=to));
+  }
+  return rows;
+}
+function renderPie(catRows,positive){
+  const pos=catRows.filter(c=>c.amt>0);
+  if(!pos.length){$('pie').innerHTML='<p class="sub">無正支出可繪圖</p>';return}
+  const R=90,C=100;let a=-Math.PI/2;let paths='';
+  for(const c of pos){
+    const frac=c.amt/positive,ang=frac*Math.PI*2,a2=a+ang;
+    if(frac>=0.999){paths+=`<circle cx="${C}" cy="${C}" r="${R}" fill="${COLORS[c.name]||'#999'}"/>`}
+    else{
+      const x1=C+R*Math.cos(a),y1=C+R*Math.sin(a),x2=C+R*Math.cos(a2),y2=C+R*Math.sin(a2);
+      paths+=`<path d="M${C},${C} L${x1.toFixed(1)},${y1.toFixed(1)} A${R},${R} 0 ${ang>Math.PI?1:0} 1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${COLORS[c.name]||'#999'}"><title>${esc(c.name)} ${fmt(c.amt)}</title></path>`;
+    }
+    a=a2;
+  }
+  const legend=pos.map(c=>`<div><span class="dot" style="background:${COLORS[c.name]||'#999'}"></span>${esc(c.name)}　${fmt(c.amt)}（${(c.amt/positive*100).toFixed(1)}%）</div>`).join('');
+  $('pie').innerHTML=`<div class="pie-wrap"><svg width="200" height="200" viewBox="0 0 200 200" role="img" aria-label="類別圓餅圖">${paths}</svg><div class="legend">${legend}</div></div>`;
+}
+function renderTrend(){
+  const custom=$('mode').value==='custom';
+  const rows=selectedRows(bankStmts());
+  const by=new Map();
+  for(const r of rows){
+    const k=custom?(r.t.date||'').slice(0,7):r.s.statementMonth;
+    if(k)by.set(k,(by.get(k)||0)+r.t.amount);
+  }
+  const items=[...by.entries()].sort();
+  if(!items.length){$('trend').innerHTML='<p class="sub">無資料</p>';return}
+  const max=Math.max(1,...items.map(x=>Math.abs(x[1])));
+  $('trend').innerHTML='<div class="trend">'+items.map(([m,v])=>
+    `<div class="tcol" data-m="${esc(m)}" title="${esc(m)} ${fmt(v)}"><div class="tamt">${fmt(v)}</div><div class="tbar ${v<0?'negbar':''}" style="height:${Math.max(2,Math.abs(v)/max*120)}px"></div><div class="tlab">${esc(m)}</div></div>`).join('')+'</div>';
+  if(!custom)document.querySelectorAll('.tcol').forEach(el=>el.onclick=()=>{
+    $('mode').value='month';syncMode();$('month').value=el.dataset.m;render();
+  });
+}
+function txTable(rows){
+  if(!rows.length)return '<p class="sub">無明細</p>';
+  return '<table>'+rows.map(r=>`<tr><td><div class="merchant">${esc(r.t.merchant)}</div><div class="small">${esc(r.t.date)}｜${esc(r.s.bank)} ${esc(r.s.statementMonth)}${r.t.note?'｜'+esc(r.t.note):''}</div></td><td class="${r.t.amount<0?'neg':''}">${fmt(r.t.amount)}</td></tr>`).join('')+'</table>';
+}
+function renderInstallments(){
+  const series=new Map();
+  for(const s of DATA.statements)for(const t of s.transactions){
+    const m=String(t.merchant).match(/(\d+)\/(\d+)\s*$/);
+    if(!m)continue;
+    const cur=+m[1],tot=+m[2];
+    if(tot<2||cur<1||cur>tot)continue;
+    const name=t.merchant.replace(/\s*\d+\/\d+\s*$/,'').replace(/^分期[~～]/,'');
+    const key=s.bank+'|'+name+'|'+tot;
+    const prev=series.get(key);
+    if(!prev||cur>prev.cur)series.set(key,{bank:s.bank,name,cur,tot,amt:t.amount,month:s.statementMonth});
+  }
+  const rows=[...series.values()].sort((a,b)=>(b.tot-b.cur)*b.amt-(a.tot-a.cur)*a.amt);
+  if(!rows.length){$('installments').innerHTML='<p class="sub">資料中沒有分期標記</p>';return}
+  const addMonths=(ym,n)=>{const[y,m]=ym.split('-').map(Number);const d=new Date(y,m-1+n,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+  let totalLeft=0;
+  const body=rows.map(r=>{
+    const left=r.tot-r.cur,leftAmt=left*r.amt;totalLeft+=leftAmt;
+    const status=left===0?'<span class="ok">已繳完</span>':`剩 ${left} 期`;
+    const until=left===0?'—':addMonths(r.month,left);
+    return `<tr><td><div class="merchant">${esc(r.name)}</div><div class="small">${esc(r.bank)}｜已繳 ${r.cur}/${r.tot} 期｜每期 ${fmt(r.amt)}｜${status}${left?'｜預計繳完 '+until:''}</div></td><td class="${left?'':'neg'}">${left?fmt(leftAmt):'$0'}</td></tr>`;
+  }).join('');
+  $('installments').innerHTML=`<table>${body}<tr><td><b>未繳分期合計</b></td><td><b>${fmt(totalLeft)}</b></td></tr></table>`;
+}
+function render(){
+  const stmts=selected();
+  const rows=selectedRows(stmts);
+  const total=rows.reduce((a,r)=>a+r.t.amount,0);
+  const pending=rows.filter(r=>r.t.category==='待確認');
+  const pendingAmt=pending.reduce((a,r)=>a+r.t.amount,0);
+  $('summary').innerHTML=[
+    ['應繳總額（淨額）',fmt(total)],['交易筆數',rows.length+' 筆'],
+    ['帳單期數',stmts.length+' 期'],['待確認',fmt(pendingAmt)+'（'+pending.length+' 筆）']
+  ].map(x=>`<div class="stat"><span>${x[0]}</span><b>${x[1]}</b></div>`).join('');
+
+  const byCat=new Map();
+  for(const r of rows){const c=r.t.category||'待確認';if(!byCat.has(c))byCat.set(c,[]);byCat.get(c).push(r)}
+  const catRows=[...byCat.entries()].map(([name,rs])=>({name,rs,amt:rs.reduce((a,r)=>a+r.t.amount,0)}))
+    .sort((a,b)=>(ORDER.indexOf(a.name)-ORDER.indexOf(b.name))||b.amt-a.amt);
+  const positive=catRows.filter(c=>c.amt>0).reduce((a,c)=>a+c.amt,0)||1;
+  const maxAbs=Math.max(1,...catRows.map(c=>Math.abs(c.amt)));
+  renderPie(catRows,positive);renderTrend();renderInstallments();
+  $('cats').innerHTML=catRows.map((c,i)=>{
+    const pct=c.amt>=0?(c.amt/positive*100).toFixed(1)+'%':'折抵 '+(Math.abs(c.amt)/positive*100).toFixed(1)+'%';
+    const sorted=[...c.rs].sort((a,b)=>b.t.amount-a.t.amount);
+    return `<div class="cat"><div class="cat-head" data-i="${i}"><div><div class="cat-name">${esc(c.name)} ▸</div><div class="cat-meta">${c.rs.length} 筆｜佔比 ${pct}</div></div><div class="cat-amt ${c.amt<0?'neg':''}">${fmt(c.amt)}</div></div><div class="bar"><i style="width:${Math.abs(c.amt)/maxAbs*100}%"></i></div><div class="details" id="cat-${i}">${txTable(sorted)}</div></div>`;
+  }).join('')||'<p class="sub">此篩選條件下沒有資料</p>';
+  document.querySelectorAll('.cat-head').forEach(h=>h.onclick=()=>$('cat-'+h.dataset.i).classList.toggle('open'));
+
+  $('pendingCard').style.display=pending.length?'':'none';
+  $('pending').innerHTML=txTable([...pending].sort((a,b)=>b.t.amount-a.t.amount));
+
+  $('checks').innerHTML=stmts.map(s=>{
+    const sum=s.transactions.reduce((a,t)=>a+t.amount,0);
+    const ok=sum===s.totalDue;
+    return `<div>${esc(s.bank)} ${esc(s.statementMonth)}：明細加總 ${fmt(sum)}／應繳 ${fmt(s.totalDue)} <span class="${ok?'ok':'bad'}">${ok?'✓ 一致':'✗ 差額 '+fmt(sum-s.totalDue)}</span></div>`;
+  }).join('');
+}
+loadSaved();loadCloud();
+</script>
+</body>
+</html>
