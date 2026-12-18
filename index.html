@@ -457,6 +457,21 @@
             syncMsg.innerText = '☁️ 正在將變更儲存至雲端...';
             
             try {
+                // 防舊分頁整包覆蓋：存檔前先讀雲端，若雲端比本機多 3 筆以上，合併後再存
+                try {
+                    const checkResp = await fetch(apiUrlWithToken());
+                    const cloud = await checkResp.json();
+                    if (Array.isArray(cloud) && cloud.length - bills.length >= 3) {
+                        const key = b => b.title + '|' + b.amount + '|' + b.dueDate;
+                        const localKeys = new Set(bills.map(key));
+                        const missing = cloud.filter(b => !localKeys.has(key(b)));
+                        if (missing.length >= 3) {
+                            bills = bills.concat(missing);
+                            renderBills();
+                            syncMsg.innerText = '⚠️ 偵測到舊分頁，已合併雲端 ' + missing.length + ' 筆後存檔';
+                        }
+                    }
+                } catch (e) { console.error('存檔前檢查失敗:', e); }
                 await fetch(apiUrlWithToken(), {
                     method: 'POST',
                     mode: 'no-cors',
